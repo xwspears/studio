@@ -1,3 +1,4 @@
+import process from 'node:process'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -8,4 +9,7 @@ export default defineConfig({
     apply: 'serve',
   },
   plugins: [react()],
+  // GitHub Pages serves the site at /studio/ (the repo name), not at /.
+  // Builds use that path; the dev server stays at /.
+  base: process.env.GITHUB_PAGES ? '/studio/' : '/',
 })

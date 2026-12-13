@@ -5,8 +5,8 @@ function App() {
   return (
     <main className="stage">
       <HoloCard
-        image="/cards/tim-buds.png"
-        backImage="/cards/card-back.png"
+        image={`${import.meta.env.BASE_URL}cards/tim-buds.png`}
+        backImage={`${import.meta.env.BASE_URL}cards/card-back.png`}
         showBackFirst
         alt="Tim Buds trading card"
         preset="stars"
@@ -16,7 +16,7 @@ function App() {
         edgeSparkle={1}
         foilColor="#e8c25a"
         intensity={0.85}
-        glare={0.4}
+        glare={0.2}
         tiltMax={14}
         hoverScale={1.05}
         gyro
