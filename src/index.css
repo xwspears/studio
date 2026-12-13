@@ -3,6 +3,8 @@
   color: #f3f4f6;
   background: radial-gradient(circle at 50% 40%, #2a2340 0%, #0f0d16 70%);
   -webkit-font-smoothing: antialiased;
+  /* No rubber-band bounce: the page is one screen tall. */
+  overscroll-behavior: none;
 }
 
 body {
