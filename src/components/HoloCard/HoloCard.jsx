@@ -627,10 +627,22 @@ export default function HoloCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Touch: a drag tilts the card, a quick tap flips it. The tilt only starts
+  // once the finger has moved a little, so a tap never tilts or lifts it.
+  const dragRef = useRef({ x: 0, y: 0, moved: false });
+
+  const startTouch = e => {
+    dragRef.current = { x: e.clientX, y: e.clientY, moved: false };
+    if (e.pointerType !== 'touch') track(e);
+  };
+
   const track = e => {
-    // Touch doesn't tilt the card: a tap should only flip it. Phones get the
-    // idle drift instead.
-    if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'touch') {
+      if (!e.buttons) return;
+      const drag = dragRef.current;
+      if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+      drag.moved = true;
+    }
     const rect = e.currentTarget.getBoundingClientRect();
     pointerRef.current = {
       x: clamp((e.clientX - rect.left) / rect.width, 0, 1),
@@ -646,6 +658,11 @@ export default function HoloCard({
   };
 
   const toggle = () => {
+    // A drag that just ended isn't a tap: don't flip.
+    if (dragRef.current.moved) {
+      dragRef.current.moved = false;
+      return;
+    }
     if (flippable) setFlipped(value => !value);
   };
 
@@ -661,7 +678,8 @@ export default function HoloCard({
       data-flippable={flippable ? '' : undefined}
       onPointerEnter={track}
       onPointerMove={track}
-      onPointerDown={track}
+      onPointerDown={startTouch}
+      onPointerUp={e => e.pointerType === 'touch' && leave()}
       onPointerLeave={leave}
       onPointerCancel={leave}
       onClick={toggle}
