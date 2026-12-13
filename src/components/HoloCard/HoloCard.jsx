@@ -322,13 +322,8 @@ export default function HoloCard({
   shadow = true,
   className = '',
   style,
-  // Local additions:
-  // showBackFirst: start with the back facing up (needs backImage).
-  // gyro: tilt with the phone's motion sensor on touch devices.
-  // gyroStrength: share of tiltMax the phone can tilt the card (0 to 1).
-  showBackFirst = false,
-  gyro = true,
-  gyroStrength = 0.3
+  // Local addition: start with the back facing up (needs backImage).
+  showBackFirst = false
 }) {
   const rootRef = useRef(null);
   const rotorRef = useRef(null);
@@ -345,8 +340,6 @@ export default function HoloCard({
   const [ready, setReady] = useState(false);
   const [flipped, setFlipped] = useState(showBackFirst);
   const flippable = Boolean(backImage);
-  // Latest phone tilt, -1..1 on each axis; active once a reading arrives.
-  const gyroRef = useRef({ x: 0, y: 0, active: false, base: null });
 
   // Local change: sync the latest props into refs after render (React's lint
   // rules disallow writing refs during render). Runs before the effects below.
@@ -362,8 +355,7 @@ export default function HoloCard({
       radius: Math.max(0, radius),
       tiltMax: clamp(tiltMax, 0, 45),
       hoverScale: clamp(hoverScale, 0.8, 1.3),
-      idle,
-      gyroStrength: clamp(gyroStrength, 0, 1)
+      idle
     };
     flipRef.current = flippable && flipped;
   });
@@ -511,17 +503,8 @@ export default function HoloCard({
       let lightX = 0.36;
       let lightY = 0.26;
       let lift = 1;
-      const tilting = gyroRef.current.active && !reduce && !pointer.inside;
-      const drifting = s.idle && !reduce && !pointer.inside && !tilting;
-      if (tilting) {
-        // Phone motion: a small tilt, with the light sliding a little so the
-        // foil still shimmers.
-        const g = gyroRef.current;
-        targetX = -g.y * s.tiltMax * s.gyroStrength;
-        targetY = g.x * s.tiltMax * s.gyroStrength;
-        lightX = 0.5 + g.x * 0.4;
-        lightY = 0.4 + g.y * 0.4;
-      } else if (pointer.inside && !reduce) {
+      const drifting = s.idle && !reduce && !pointer.inside;
+      if (pointer.inside && !reduce) {
         targetX = (0.5 - pointer.y) * 2 * s.tiltMax;
         targetY = (pointer.x - 0.5) * 2 * s.tiltMax;
         lightX = pointer.x;
@@ -566,7 +549,7 @@ export default function HoloCard({
         Math.abs(state.tiltX - targetX) +
         Math.abs(state.tiltY - targetY);
       calm = motion > 0.02 ? 0 : calm + dt;
-      if (!visible || (!drifting && !tilting && !pointer.inside && calm > 0.3)) return;
+      if (!visible || (!drifting && !pointer.inside && calm > 0.3)) return;
       raf = requestAnimationFrame(tick);
     };
 
@@ -619,38 +602,6 @@ export default function HoloCard({
     };
     loadRef.current(image);
 
-    // Phone tilt. How far (degrees) the phone turns to reach full gyro tilt.
-    const GYRO_RANGE = 20;
-    const touchDevice = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-    const onOrientation = e => {
-      if (e.beta == null || e.gamma == null) return;
-      // In landscape the phone's axes are swapped.
-      const angle = screen.orientation?.angle ?? window.orientation ?? 0;
-      let x = e.gamma;
-      let y = e.beta;
-      if (angle === 90) [x, y] = [e.beta, -e.gamma];
-      else if (angle === -90 || angle === 270) [x, y] = [-e.beta, e.gamma];
-      const g = gyroRef.current;
-      // First reading, or a sudden jump (the sensor flips when the phone
-      // passes upright): start again from here.
-      if (!g.base || Math.abs(x - g.base.x) > 60 || Math.abs(y - g.base.y) > 60) {
-        g.base = { x, y };
-      }
-      // The "flat" angle slowly follows however the phone is held, so the card
-      // reacts to tilting the phone, not to the angle it's held at, and drifts
-      // back to center on its own.
-      g.base.x += (x - g.base.x) * 0.008;
-      g.base.y += (y - g.base.y) * 0.008;
-      const nx = clamp((x - g.base.x) / GYRO_RANGE, -1, 1);
-      const ny = clamp((y - g.base.y) / GYRO_RANGE, -1, 1);
-      // Smooth out sensor jitter.
-      g.x += (nx - g.x) * 0.2;
-      g.y += (ny - g.y) * 0.2;
-      g.active = true;
-      wake();
-    };
-    if (gyro && touchDevice) window.addEventListener('deviceorientation', onOrientation);
-
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(canvas);
     const visibility = new IntersectionObserver(entries => {
@@ -667,7 +618,6 @@ export default function HoloCard({
       loadRef.current = null;
       resizeObserver.disconnect();
       visibility.disconnect();
-      window.removeEventListener('deviceorientation', onOrientation);
       if (gl) {
         gl.deleteTexture(texture);
         gl.deleteBuffer(buffer);
@@ -678,8 +628,8 @@ export default function HoloCard({
   }, []);
 
   const track = e => {
-    // Touch doesn't tilt the card: a tap should only flip it, and on phones
-    // the gyro handles tilt.
+    // Touch doesn't tilt the card: a tap should only flip it. Phones get the
+    // idle drift instead.
     if (e.pointerType === 'touch') return;
     const rect = e.currentTarget.getBoundingClientRect();
     pointerRef.current = {
@@ -695,18 +645,7 @@ export default function HoloCard({
     wakeRef.current?.();
   };
 
-  // iPhones only share motion data after the user allows it, and the prompt
-  // can only open from a tap, so ask on the first tap of the card.
-  const askedGyroRef = useRef(false);
-  const requestGyro = () => {
-    if (!gyro || askedGyroRef.current) return;
-    askedGyroRef.current = true;
-    const ask = window.DeviceOrientationEvent?.requestPermission;
-    if (typeof ask === 'function') ask.call(window.DeviceOrientationEvent).catch(() => {});
-  };
-
   const toggle = () => {
-    requestGyro();
     if (flippable) setFlipped(value => !value);
   };
 

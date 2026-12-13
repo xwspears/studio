@@ -19,8 +19,6 @@ function App() {
         glare={0.2}
         tiltMax={14}
         hoverScale={1.05}
-        gyro
-        gyroStrength={0.3}
       />
     </main>
   );
