@@ -10,4 +10,11 @@
 body {
   margin: 0;
   min-height: 100svh;
+  /* Nothing may make the page wider than the screen; sideways overflow
+     shifts everything off-center on phones. */
+  overflow-x: hidden;
+}
+
+#root {
+  width: 100%;
 }

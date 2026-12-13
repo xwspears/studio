@@ -2,21 +2,31 @@
   /* Space kept clear around the card on every side. */
   --margin: clamp(20px, 6vmin, 48px);
 
+  width: 100%;
   min-height: 100svh;
-  display: grid;
-  place-items: center;
-  padding: var(--margin);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Equal margin on all sides, plus room for the notch/home bar if any. */
+  padding:
+    max(var(--margin), env(safe-area-inset-top))
+    max(var(--margin), env(safe-area-inset-right))
+    max(var(--margin), env(safe-area-inset-bottom))
+    max(var(--margin), env(safe-area-inset-left));
   box-sizing: border-box;
   overflow: hidden;
 }
 
 /* The card fits whichever is smallest: its normal 360px width, the screen
    width, or the screen height (times the card's 63:88 width:height ratio).
-   The 0.92 leaves room for the lift and tilt so it never touches the edge. */
+   Sized from the screen itself (vw/svh) rather than percentages, which mobile
+   Safari can resolve differently. The 0.92 leaves room for the lift and tilt. */
 .stage .holo-card {
+  flex: none;
+  margin: 0;
   width: min(
     360px,
-    100% * 0.92,
+    (100vw - 2 * var(--margin)) * 0.92,
     (100svh - 2 * var(--margin)) * 0.716 * 0.92
   );
 }
