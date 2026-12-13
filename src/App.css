@@ -1,8 +1,22 @@
 .stage {
+  /* Space kept clear around the card on every side. */
+  --margin: clamp(20px, 6vmin, 48px);
+
   min-height: 100svh;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: var(--margin);
   box-sizing: border-box;
   overflow: hidden;
+}
+
+/* The card fits whichever is smallest: its normal 360px width, the screen
+   width, or the screen height (times the card's 63:88 width:height ratio).
+   The 0.92 leaves room for the lift and tilt so it never touches the edge. */
+.stage .holo-card {
+  width: min(
+    360px,
+    100% * 0.92,
+    (100svh - 2 * var(--margin)) * 0.716 * 0.92
+  );
 }

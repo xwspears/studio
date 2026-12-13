@@ -334,6 +334,8 @@ export default function HoloCard({
   const rotorRef = useRef(null);
   const shadowRef = useRef(null);
   const canvasRef = useRef(null);
+  const frontRef = useRef(null);
+  const backRef = useRef(null);
   const settingsRef = useRef(null);
   const pointerRef = useRef({ x: 0.5, y: 0.5, inside: false });
   const wakeRef = useRef(null);
@@ -517,8 +519,8 @@ export default function HoloCard({
         const g = gyroRef.current;
         targetX = -g.y * s.tiltMax * s.gyroStrength;
         targetY = g.x * s.tiltMax * s.gyroStrength;
-        lightX = 0.5 + g.x * 0.3;
-        lightY = 0.4 + g.y * 0.3;
+        lightX = 0.5 + g.x * 0.4;
+        lightY = 0.4 + g.y * 0.4;
       } else if (pointer.inside && !reduce) {
         targetX = (0.5 - pointer.y) * 2 * s.tiltMax;
         targetY = (pointer.x - 0.5) * 2 * s.tiltMax;
@@ -546,6 +548,11 @@ export default function HoloCard({
           : spring(state.turn, state.turnV, flipRef.current ? 180 : 0, 170, 20, h);
       }
       rotor.style.transform = `perspective(${PERSPECTIVE}px) scale(${state.lift}) rotateX(${state.tiltX}deg) rotateY(${state.tiltY + state.turn}deg)`;
+      // Show only the face pointing at the viewer. CSS backface-visibility
+      // alone glitches in iPhone Safari (the WebGL layer can show through).
+      const front = Math.cos(((state.tiltY + state.turn) * Math.PI) / 180) >= 0;
+      if (frontRef.current) frontRef.current.style.visibility = front ? 'visible' : 'hidden';
+      if (backRef.current) backRef.current.style.visibility = front ? 'hidden' : 'visible';
       if (shadowRef.current) {
         shadowRef.current.style.transform = `translate(${-state.tiltY * 0.7}px, ${state.tiltX * 0.7}px) scale(${0.9 + (state.lift - 1) * 1.5})`;
       }
@@ -613,7 +620,7 @@ export default function HoloCard({
     loadRef.current(image);
 
     // Phone tilt. How far (degrees) the phone turns to reach full gyro tilt.
-    const GYRO_RANGE = 25;
+    const GYRO_RANGE = 20;
     const touchDevice = window.matchMedia?.('(pointer: coarse)').matches ?? false;
     const onOrientation = e => {
       if (e.beta == null || e.gamma == null) return;
@@ -624,10 +631,21 @@ export default function HoloCard({
       if (angle === 90) [x, y] = [e.beta, -e.gamma];
       else if (angle === -90 || angle === 270) [x, y] = [-e.beta, e.gamma];
       const g = gyroRef.current;
-      // However the phone is first held counts as "flat".
-      if (!g.base) g.base = { x, y };
-      g.x = clamp((x - g.base.x) / GYRO_RANGE, -1, 1);
-      g.y = clamp((y - g.base.y) / GYRO_RANGE, -1, 1);
+      // First reading, or a sudden jump (the sensor flips when the phone
+      // passes upright): start again from here.
+      if (!g.base || Math.abs(x - g.base.x) > 60 || Math.abs(y - g.base.y) > 60) {
+        g.base = { x, y };
+      }
+      // The "flat" angle slowly follows however the phone is held, so the card
+      // reacts to tilting the phone, not to the angle it's held at, and drifts
+      // back to center on its own.
+      g.base.x += (x - g.base.x) * 0.008;
+      g.base.y += (y - g.base.y) * 0.008;
+      const nx = clamp((x - g.base.x) / GYRO_RANGE, -1, 1);
+      const ny = clamp((y - g.base.y) / GYRO_RANGE, -1, 1);
+      // Smooth out sensor jitter.
+      g.x += (nx - g.x) * 0.2;
+      g.y += (ny - g.y) * 0.2;
       g.active = true;
       wake();
     };
@@ -660,7 +678,9 @@ export default function HoloCard({
   }, []);
 
   const track = e => {
-    if (e.pointerType === 'touch' && e.type === 'pointermove' && !e.buttons) return;
+    // Touch doesn't tilt the card: a tap should only flip it, and on phones
+    // the gyro handles tilt.
+    if (e.pointerType === 'touch') return;
     const rect = e.currentTarget.getBoundingClientRect();
     pointerRef.current = {
       x: clamp((e.clientX - rect.left) / rect.width, 0, 1),
@@ -687,8 +707,6 @@ export default function HoloCard({
 
   const toggle = () => {
     requestGyro();
-    // Each tap also resets which angle counts as "flat".
-    gyroRef.current.base = null;
     if (flippable) setFlipped(value => !value);
   };
 
@@ -722,12 +740,12 @@ export default function HoloCard({
     >
       {shadow ? <span ref={shadowRef} className="holo-card__shadow" aria-hidden="true" /> : null}
       <div ref={rotorRef} className="holo-card__rotor">
-        <div className="holo-card__face holo-card__face--front">
+        <div ref={frontRef} className="holo-card__face holo-card__face--front">
           {image ? <img src={image} alt="" draggable={false} /> : null}
           <canvas ref={canvasRef} />
         </div>
         {flippable ? (
-          <div className="holo-card__face holo-card__face--back">
+          <div ref={backRef} className="holo-card__face holo-card__face--back">
             <img src={backImage} alt="" draggable={false} />
           </div>
         ) : null}
